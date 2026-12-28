@@ -363,8 +363,8 @@ byte_io_handle::_do_barrier(byte_io_handle::io_request<byte_io_handle::const_buf
 #ifdef __APPLE__
   if(((uint8_t) kind & 1) == 0)
   {
-    // OS X fsync doesn't wait for the device to flush its buffers
-    if(-1 == ::fsync(_v.fd))
+    // OS X F_BARRIERFSYNC doesn't wait for the device to flush its buffers
+    if(-1 == ::fcntl(_v.fd, F_BARRIERFSYNC))
       return posix_error();
     return {std::move(reqs.buffers)};
   }
