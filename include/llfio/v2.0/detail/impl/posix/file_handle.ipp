@@ -138,7 +138,8 @@ result<file_handle> file_handle::temp_inode(const path_handle &dirh, mode _mode,
     ret.value()._.flags &= ~flag::unlink_on_first_close;  // It's already unlinked
     return ret;
   }
-  if(ENOENT == errno)
+  int tmpfileerrcode = errno;
+  if(ENOENT == tmpfileerrcode)
   {
     // Some filing systems (I'm looking at you xfs) don't support O_TMPFILE with openat()
     // for absolutely no good reason, so work around this specific issue
@@ -152,7 +153,14 @@ result<file_handle> file_handle::temp_inode(const path_handle &dirh, mode _mode,
         ret.value()._.flags &= ~flag::unlink_on_first_close;  // It's already unlinked
         return ret;
       }
+      tmpfileerrcode = errno;
     }
+  }
+  // Having no free file descriptor says nothing about O_TMPFILE. If one became free just now, the
+  // fallback below would return an inode which can never be linked into the filing system.
+  if(EMFILE == tmpfileerrcode || ENFILE == tmpfileerrcode)
+  {
+    return posix_error(tmpfileerrcode);
   }
   // If it failed, assume this kernel or FS doesn't support O_TMPFILE. We don't test
   // for a specific error code, because it has been found that some systems report
