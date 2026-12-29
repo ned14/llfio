@@ -73,8 +73,26 @@ namespace detail
     }
     LLFIO_EXCEPTION_TRY
     {
-      for(;;)
+      for(bool first = true;; first = false)
       {
+        // Check timeout before every retry, whatever the reason for the retry was
+        if(!first && d)
+        {
+          if(d.steady)
+          {
+            if(std::chrono::steady_clock::now() >= (began_steady + std::chrono::nanoseconds(d.nsecs)))
+            {
+              return errc::timed_out;
+            }
+          }
+          else
+          {
+            if(std::chrono::system_clock::now() >= end_utc)
+            {
+              return errc::timed_out;
+            }
+          }
+        }
         // Get current path for handle and open its containing dir
         OUTCOME_TRY(auto &&_currentpath, h.current_path());
         // If current path is empty, it's been deleted
@@ -158,24 +176,6 @@ namespace detail
             out_filename->get() = filename.path();
           }
           return success(std::move(currentdirh));
-        }
-        // Check timeout
-        if(d)
-        {
-          if(d.steady)
-          {
-            if(std::chrono::steady_clock::now() >= (began_steady + std::chrono::nanoseconds(d.nsecs)))
-            {
-              return errc::timed_out;
-            }
-          }
-          else
-          {
-            if(std::chrono::system_clock::now() >= end_utc)
-            {
-              return errc::timed_out;
-            }
-          }
         }
       }
     }
