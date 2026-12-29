@@ -129,6 +129,12 @@ namespace detail
         auto currentdirh_ = path_handle::path(currentpath);
         if(!currentdirh_)
         {
+          // Retry only for "no such directory", which is what a concurrent rename looks like. Report
+          // anything else, for example no free file descriptor or no permission.
+          if(currentdirh_.error() != errc::no_such_file_or_directory)
+          {
+            return std::move(currentdirh_).error();
+          }
           continue;
         }
         path_handle currentdirh = std::move(currentdirh_.value());
