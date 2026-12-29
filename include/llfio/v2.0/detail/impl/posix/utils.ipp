@@ -32,7 +32,7 @@ Distributed under the Boost Software License, Version 1.0.
 // #include <iostream>
 
 #ifdef __linux__
-#include <unistd.h>  // for preadv
+#include <unistd.h>  // for preadv, getentropy
 #endif
 #ifdef __APPLE__
 #include <mach/mach_host.h>
@@ -41,6 +41,7 @@ Distributed under the Boost Software License, Version 1.0.
 #include <mach/task.h>
 #include <mach/task_info.h>
 #include <mach/vm_map.h>
+#include <sys/random.h>  // for getentropy
 #endif
 #ifdef __FreeBSD__
 #include <libutil.h>
@@ -147,18 +148,18 @@ namespace utils
 
   void random_fill(char *buffer, size_t bytes) noexcept
   {
-    static spinlock lock;
-    static std::atomic<int> randomfd(-1);
-    int fd = randomfd;
-    if(-1 == fd)
+    // getentropy() needs no file descriptor, so this works even if the process has none left.
+    // It fills at most 256 bytes per call.
+    while(bytes > 0)
     {
-      std::lock_guard<decltype(lock)> g(lock);
-      randomfd = fd = ::open("/dev/urandom", O_RDONLY | O_CLOEXEC);
-    }
-    if(-1 == fd || ::read(fd, buffer, bytes) < static_cast<ssize_t>(bytes))
-    {
-      LLFIO_LOG_FATAL(0, "llfio: Kernel crypto function failed");
-      std::terminate();
+      const size_t thisfill = (bytes < 256) ? bytes : 256;
+      if(-1 == ::getentropy(buffer, thisfill))
+      {
+        LLFIO_LOG_FATAL(0, "llfio: Kernel crypto function failed");
+        std::terminate();
+      }
+      buffer += thisfill;
+      bytes -= thisfill;
     }
   }
 
